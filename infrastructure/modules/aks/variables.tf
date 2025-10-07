@@ -16,7 +16,8 @@ variable "ssh_public_key" {
     }
 variable "key_vault_id" { 
     type = string 
-    sensitive = true }
+    sensitive = true 
+    }
 
 variable "node_pools" {
     type = map(object(
@@ -25,8 +26,6 @@ variable "node_pools" {
         vm_size    = string
         node_count = number
         is_default = bool
-    }
-    )
-    )
+    }))
     description = "Configuration for AKS node pools."
 }
