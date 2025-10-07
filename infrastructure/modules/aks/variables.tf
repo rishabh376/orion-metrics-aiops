@@ -11,7 +11,7 @@ variable "aks_subnet_id" {
     type = string 
     }
 variable "ssh_public_key" { 
-    type = string; 
+    type = string 
     sensitive = true 
     }
 variable "key_vault_id" { 
