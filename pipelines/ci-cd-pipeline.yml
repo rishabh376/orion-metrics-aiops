@@ -1,0 +1,83 @@
+# ci-cd-pipeline.yml - Unified CI/CD for building, scanning, and deploying all microservices.
+
+trigger:
+  branches:
+    include:
+    - main
+  paths:
+    include:
+    - src/
+
+variables:
+  # === REPLACE THESE VALUES ===
+  azureServiceConnection: 'Your-Azure-Service-Connection-Name'
+  acrLoginServer: 'orionmetricsacr.azurecr.io'
+  acrName: 'orionmetricsacr'
+  resourceGroupName: 'OrionMetricsRG'
+  aksClusterName: 'orion-metrics-cluster'
+  # ============================
+  imageTag: '$(Build.BuildId)'
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+stages:
+- stage: Build
+  displayName: 'Build, Scan, & Push'
+  jobs:
+  - job: BuildMicroservices
+    strategy:
+      matrix:
+        eventIngestor:
+          serviceName: 'event-ingestor-api'
+        metricsExporter:
+          serviceName: 'metrics-exporter'
+        aiopsOperator:
+          serviceName: 'aiops-operator'
+    steps:
+    - task: Docker@2
+      displayName: 'Build $(serviceName)'
+      inputs:
+        containerRegistry: $(acrName)
+        repository: '$(serviceName)' # Simpler repository naming
+        command: 'build'
+        Dockerfile: 'src/$(serviceName)/Dockerfile'
+        tags: $(imageTag)
+
+    - script: |
+        wget https://github.com/aquasecurity/trivy/releases/download/v0.29.2/trivy_0.29.2_Linux-64bit.deb
+        sudo dpkg -i trivy_0.29.2_Linux-64bit.deb
+        trivy image --exit-code 1 --severity HIGH,CRITICAL $(acrLoginServer)/$(serviceName):$(imageTag)
+      displayName: 'Scan $(serviceName) Image'
+
+    - task: Docker@2
+      displayName: 'Push $(serviceName)'
+      inputs:
+        containerRegistry: $(acrName)
+        repository: '$(serviceName)'
+        command: 'push'
+        tags: $(imageTag)
+
+- stage: Deploy
+  displayName: 'Deploy to AKS'
+  dependsOn: Build
+  jobs:
+  - job: DeployHelmChart
+    steps:
+    - task: HelmInstaller@1
+      inputs:
+        helmVersionToInstall: 'latest'
+
+    - task: HelmDeploy@0
+      displayName: 'Deploy Orion Metrics Helm Chart'
+      inputs:
+        connectionType: 'Azure Resource Manager'
+        azureSubscription: $(azureServiceConnection)
+        azureResourceGroup: $(resourceGroupName)
+        kubernetesCluster: $(aksClusterName)
+        namespace: 'default'
+        command: 'upgrade'
+        chartType: 'FilePath'
+        chartPath: 'helm/orion-metrics'
+        releaseName: 'orion-metrics'
+        overrideValues: 'image.tag=$(imageTag),image.repository=$(acrLoginServer)'

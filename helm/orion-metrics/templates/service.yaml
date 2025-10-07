@@ -1,0 +1,28 @@
+# service.yaml: Generic template that loops through services and creates a Kubernetes Service to expose them.
+
+{{- range $key, $service := .Values.services }}
+# Only create a Service object if it's defined in the values.
+{{- if $service.service }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $service.name }}
+  # Add annotations for Prometheus to scrape this service if it's the metrics-exporter
+  {{- if eq $key "metrics-exporter" }}
+  annotations:
+    prometheus.io/scrape: 'true'
+    prometheus.io/path:   /metrics
+    prometheus.io/port:   '{{ $service.service.port }}'
+  {{- end }}
+spec:
+  type: {{ $service.service.type }}
+  ports:
+    - port: {{ $service.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    app: {{ $service.name }}
+{{- end }}
+{{- end }}

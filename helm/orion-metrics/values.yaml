@@ -1,0 +1,32 @@
+# values.yaml: Default configuration values for the orion-metrics chart.
+
+image:
+  # IMPORTANT: This must be replaced with your ACR login server URL during deployment.
+  repository: orionmetricsacr.azurecr.io
+  pullPolicy: IfNotPresent
+  # The image tag is dynamically set by the CI/CD pipeline.
+  tag: "latest"
+
+# Configuration for each microservice.
+services:
+  event-ingestor:
+    name: event-ingestor-api
+    replicaCount: 2
+    containerPort: 5001
+    service:
+      type: LoadBalancer # Expose to the internet
+      port: 80
+      targetPort: 5001
+  metrics-exporter:
+    name: metrics-exporter
+    replicaCount: 1
+    containerPort: 5002
+    service:
+      type: ClusterIP # Only expose inside the cluster
+      port: 5002
+      targetPort: 5002
+  aiops-operator:
+    name: aiops-operator
+    replicaCount: 1
+    containerPort: null # No port needed
+    service: null       # No service needed

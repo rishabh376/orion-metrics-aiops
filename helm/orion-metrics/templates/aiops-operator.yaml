@@ -1,0 +1,68 @@
+# aiops-operator.yaml: Kubernetes resources specifically for the AIOps agent.
+
+# This template only creates resources if the 'aiops-operator' service is defined in values.yaml
+{{- if .Values.services.aiops-operator }}
+{{- $service := .Values.services.aiops-operator }}
+---
+# Service Account for the AIOps Operator to interact with the Kubernetes API
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $service.name }}-sa
+---
+# Role defining permissions for the Service Account (what it's allowed to do)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $service.name }}-role
+rules:
+- apiGroups: [""] # "" indicates the core API group
+  resources: ["pods"]
+  verbs: ["get", "list", "delete"] # Permission to restart pods by deleting them
+- apiGroups: ["apps"]
+  resources: ["deployments"]
+  verbs: ["get", "list", "patch", "update"] # Permission to scale deployments
+---
+# RoleBinding to attach the Role to the Service Account
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $service.name }}-rb
+subjects:
+- kind: ServiceAccount
+  name: {{ $service.name }}-sa
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ $service.name }}-role
+  apiGroup: rbac.authorization.k8s.io
+---
+# Deployment for the AIOps Operator pod itself
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $service.name }}
+spec:
+  replicas: {{ $service.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ $service.name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $service.name }}
+    spec:
+      serviceAccountName: {{ $service.name }}-sa # Use the service account we defined
+      containers:
+        - name: {{ $service.name }}
+          image: "{{ $.Values.image.repository }}/{{ $service.name }}:{{ $.Values.image.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          env:
+            # Securely inject the LLM API key from a Kubernetes Secret
+            - name: GROQ_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  # This secret must be created manually in the cluster
+                  name: groq-api-key
+                  key: api-key
+{{- end }}

@@ -1,0 +1,43 @@
+# deployment.yaml: Generic template that loops through services in values.yaml and creates a Deployment for each.
+
+{{- range $key, $service := .Values.services }}
+# We skip the aiops-operator because it has its own special template.
+{{- if and $service.containerPort $service.name (ne $key "aiops-operator") }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $service.name }}
+spec:
+  replicas: {{ $service.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ $service.name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $service.name }}
+    spec:
+      containers:
+        - name: {{ $service.name }}
+          image: "{{ $.Values.image.repository }}/{{ $service.name }}:{{ $.Values.image.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $service.containerPort }}
+              protocol: TCP
+          # Liveness and Readiness probes are essential for production-grade health checks.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+{{- end }}
+{{- end }}

@@ -1,0 +1,61 @@
+# ai-pr-reviewer.yml: GitHub Action workflow to automatically review code in Pull Requests using an LLM.
+
+# Workflow name displayed on GitHub.
+name: AI Code Reviewer
+
+# Trigger this workflow when a pull request is opened or updated against the main branch.
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize]
+
+# Define the jobs to run.
+jobs:
+  review:
+    # Use the latest Ubuntu runner provided by GitHub.
+    runs-on: ubuntu-latest
+    steps:
+      # Step 1: Check out the repository's code.
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          # Fetch the entire history to compare the PR's head with its base branch correctly.
+          fetch-depth: 0
+
+      # Step 2: Calculate the diff of the pull request.
+      - name: Get PR Diff
+        id: get_diff
+        run: |
+          # Use git diff to get changes between the base and the head branch.
+          git diff ${{ github.base_ref }}..${{ github.head_ref }} > pr.diff
+          # Use a heredoc to safely handle multi-line diff content and save it to a GitHub Actions output variable.
+          {
+            echo 'diff_content<<EOF'
+            cat pr.diff
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      # Step 3: Set up the Python environment.
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+
+      # Step 4: Install Python dependencies needed for the review script.
+      - name: Install Dependencies
+        run: pip install requests langchain langchain_groq
+
+      # Step 5: Execute the AI reviewer script.
+      - name: Run AI Reviewer
+        env:
+          # GITHUB_TOKEN is automatically created by GitHub for authentication with the API.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GROQ_API_KEY must be added as a secret in the repository settings.
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          # Pass repository and PR context to the script.
+          REPO_SLUG: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        # Run the Python script, passing the diff content from the previous step's output.
+        run: |
+          python scripts/ai_code_reviewer.py "${{ steps.get_diff.outputs.diff_content }}"

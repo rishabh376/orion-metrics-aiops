@@ -1,0 +1,6 @@
+apiVersion: v2
+name: orion-metrics
+description: A Helm chart for deploying the Orion Metrics microservices suite with AIOps.
+type: application
+version: 0.2.0
+appVersion: "1.1.0"
